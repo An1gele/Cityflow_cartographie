@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>CityFlow — Cartographie des impacts</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Arial, sans-serif; background: #f8f9fa; color: #1a1a1a; }
+
+  .container { max-width: 1100px; margin: 0 auto; padding: 24px; }
+  h1 { font-size: 16px; font-weight: 700; color: #C00000; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px; }
+  .subtitle { font-size: 12px; color: #666; margin-bottom: 20px; }
+
+  .tabs { display: flex; gap: 4px; margin-bottom: 20px; flex-wrap: wrap; }
+  .tab { padding: 9px 20px; border: none; border-radius: 4px; cursor: pointer; font-size: 13px; font-weight: 600;
+    background: #e0e0e0; color: #555; transition: all 0.2s; }
+  .tab.active { background: #1F3864; color: #fff; }
+  .tab:hover:not(.active) { background: #ccc; }
+
+  .layout { display: grid; grid-template-columns: 1fr 360px; gap: 20px; }
+
+  .map-wrap { background: #fff; border-radius: 8px; padding: 20px; border: 1px solid #e0e0e0; }
+  .map-title { font-size: 13px; font-weight: 700; color: #1F3864; margin-bottom: 14px; text-transform: uppercase; letter-spacing: 0.5px; }
+  svg.map { width: 100%; height: 380px; }
+
+  .zone { cursor: pointer; transition: opacity 0.15s; stroke-width: 2; }
+  .zone:hover { opacity: 0.8; }
+  .zone.selected { stroke: #111; stroke-width: 3; }
+
+  .legend { display: flex; gap: 16px; margin-top: 14px; flex-wrap: wrap; }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #555; }
+  .legend-dot { width: 13px; height: 13px; border-radius: 3px; flex-shrink: 0; }
+
+  .panel { display: flex; flex-direction: column; gap: 14px; }
+
+  .detail-card { background: #fff; border-radius: 8px; padding: 18px; border: 1px solid #e0e0e0; min-height: 220px; }
+  .detail-title { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+  .detail-type { font-size: 11px; color: #888; margin-bottom: 10px; }
+  .badge { display: inline-block; padding: 3px 10px; border-radius: 10px; font-size: 11px; font-weight: 700; color: #fff; margin-bottom: 12px; }
+  .badge.critique { background: #C00000; }
+  .badge.eleve { background: #E36C09; }
+  .badge.modere { background: #FFC000; color: #333; }
+  .badge.faible { background: #375623; }
+  .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+  .kpi { background: #f5f5f5; border-radius: 6px; padding: 10px; text-align: center; }
+  .kpi-val { font-size: 18px; font-weight: 700; color: #1F3864; }
+  .kpi-label { font-size: 10px; color: #888; margin-top: 2px; }
+  .detail-bullets li { font-size: 12px; color: #444; margin-bottom: 5px; padding-left: 14px; position: relative; list-style: none; }
+  .detail-bullets li::before { content: "›"; position: absolute; left: 0; color: #C00000; font-weight: 700; }
+  .placeholder { text-align: center; color: #bbb; font-size: 13px; margin-top: 60px; line-height: 1.6; }
+
+  .dims-card { background: #fff; border-radius: 8px; padding: 16px; border: 1px solid #e0e0e0; }
+  .dims-title { font-size: 11px; font-weight: 700; color: #1F3864; text-transform: uppercase; margin-bottom: 12px; letter-spacing: 0.5px; }
+  .dim-row { display: flex; align-items: center; gap: 10px; margin-bottom: 9px; }
+  .dim-label { font-size: 12px; color: #444; width: 110px; flex-shrink: 0; }
+  .dim-bar-bg { flex: 1; height: 9px; background: #eee; border-radius: 4px; overflow: hidden; }
+  .dim-bar { height: 100%; border-radius: 4px; }
+  .dim-score { font-size: 12px; font-weight: 700; width: 32px; text-align: right; }
+
+  .footer-note { margin-top: 20px; font-size: 11px; color: #aaa; text-align: center; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>CityFlow — Cartographie des impacts</h1>
+  <p class="subtitle">Métropole de Grand-Rivage · Mission CGI Business Consulting · Juin 2026 &nbsp;|&nbsp; Cliquez sur une zone pour afficher le détail</p>
+
+  <div class="tabs" id="tabbar">
+    <button class="tab active" data-dim="social">🏘 Social / Territorial</button>
+    <button class="tab" data-dim="env">🌿 Environnemental</button>
+    <button class="tab" data-dim="tech">⚙️ Technique / IA</button>
+  </div>
+
+  <div class="layout">
+    <div class="map-wrap">
+      <div class="map-title" id="map-title">Équité territoriale &amp; mobilité</div>
+      <svg class="map" id="map" viewBox="0 0 560 360">
+        <polygon id="zone-pilot" class="zone" points="220,115 340,115 340,235 220,235" fill="#375623" stroke="#fff"/>
+        <text x="280" y="172" text-anchor="middle" fill="white" font-size="12" font-weight="700" pointer-events="none">Zone pilote</text>
+        <text x="280" y="188" text-anchor="middle" fill="white" font-size="10" pointer-events="none">−11 % temps trajet ✓</text>
+
+        <polygon id="zone-A" class="zone" points="180,35 380,35 340,115 220,115" fill="#C00000" stroke="#fff"/>
+        <text x="280" y="75" text-anchor="middle" fill="white" font-size="12" font-weight="700" pointer-events="none">Quartier A</text>
+        <text x="280" y="91" text-anchor="middle" fill="white" font-size="10" pointer-events="none">Bouchons aggravés ↑</text>
+
+        <polygon id="zone-B" class="zone" points="220,235 340,235 380,315 180,315" fill="#C00000" stroke="#fff"/>
+        <text x="280" y="273" text-anchor="middle" fill="white" font-size="12" font-weight="700" pointer-events="none">Quartier B</text>
+        <text x="280" y="289" text-anchor="middle" fill="white" font-size="10" pointer-events="none">Report de trafic ↑</text>
+
+        <polygon id="zone-west" class="zone" points="30,70 180,35 220,115 220,235 30,235" fill="#E36C09" stroke="#fff"/>
+        <text x="118" y="148" text-anchor="middle" fill="white" font-size="12" font-weight="700" pointer-events="none">Périphérie Ouest</text>
+        <text x="118" y="164" text-anchor="middle" fill="white" font-size="10" pointer-events="none">Défavorisée · mobilité douce</text>
+
+        <polygon id="zone-east" class="zone" points="340,115 530,70 530,235 340,235" fill="#E36C09" stroke="#fff"/>
+        <text x="432" y="155" text-anchor="middle" fill="white" font-size="12" font-weight="700" pointer-events="none">Périphérie Est</text>
+        <text x="432" y="171" text-anchor="middle" fill="white" font-size="10" pointer-events="none">Peu de capteurs</text>
+
+        <!-- Capteurs -->
+        <circle cx="280" cy="142" r="5" fill="#FFC000" stroke="#fff" stroke-width="1.5"/>
+        <circle cx="280" cy="208" r="5" fill="#FFC000" stroke="#fff" stroke-width="1.5"/>
+        <circle cx="248" cy="175" r="5" fill="#FFC000" stroke="#fff" stroke-width="1.5"/>
+        <circle cx="312" cy="175" r="5" fill="#FFC000" stroke="#fff" stroke-width="1.5"/>
+
+        <!-- Mobilités douces -->
+        <circle cx="100" cy="190" r="14" fill="none" stroke="#fff" stroke-width="1.5" stroke-dasharray="4,3" opacity="0.8"/>
+        <text x="100" y="194" text-anchor="middle" fill="white" font-size="11" pointer-events="none">🚲</text>
+        <circle cx="450" cy="185" r="14" fill="none" stroke="#fff" stroke-width="1.5" stroke-dasharray="4,3" opacity="0.8"/>
+        <text x="450" y="189" text-anchor="middle" fill="white" font-size="11" pointer-events="none">🚶</text>
+        <circle cx="280" cy="340" r="14" fill="none" stroke="#fff" stroke-width="1.5" stroke-dasharray="4,3" opacity="0.8"/>
+        <text x="280" y="344" text-anchor="middle" fill="white" font-size="11" pointer-events="none">♿</text>
+
+        <text x="346" y="128" fill="#FFC000" font-size="10" pointer-events="none" font-weight="600">● capteurs actifs</text>
+      </svg>
+      <div class="legend">
+        <div class="legend-item"><div class="legend-dot" style="background:#375623"></div> Amélioré (pilote)</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#C00000"></div> Risque critique</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#E36C09"></div> Risque élevé</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#FFC000"></div> Capteurs déployés</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="detail-card" id="detail-card">
+        <div class="placeholder">← Cliquez sur une zone<br>pour afficher son analyse</div>
+      </div>
+      <div class="dims-card">
+        <div class="dims-title">Niveau de risque global — pilote</div>
+        <div class="dim-row">
+          <div class="dim-label">Social</div>
+          <div class="dim-bar-bg"><div class="dim-bar" style="width:80%;background:#C00000"></div></div>
+          <div class="dim-score" style="color:#C00000">8/10</div>
+        </div>
+        <div class="dim-row">
+          <div class="dim-label">Environnemental</div>
+          <div class="dim-bar-bg"><div class="dim-bar" style="width:70%;background:#E36C09"></div></div>
+          <div class="dim-score" style="color:#E36C09">7/10</div>
+        </div>
+        <div class="dim-row">
+          <div class="dim-label">Algorithmique</div>
+          <div class="dim-bar-bg"><div class="dim-bar" style="width:75%;background:#E36C09"></div></div>
+          <div class="dim-score" style="color:#E36C09">7/10</div>
+        </div>
+        <div class="dim-row">
+          <div class="dim-label">Gouvernance</div>
+          <div class="dim-bar-bg"><div class="dim-bar" style="width:85%;background:#C00000"></div></div>
+          <div class="dim-score" style="color:#C00000">8/10</div>
+        </div>
+        <div class="dim-row">
+          <div class="dim-label">Réglementaire</div>
+          <div class="dim-bar-bg"><div class="dim-bar" style="width:50%;background:#FFC000"></div></div>
+          <div class="dim-score" style="color:#b8860b">5/10</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="footer-note">Mission CGI Business Consulting · Confidentiel · Grand-Rivage 2026</p>
+</div>
+
+<script>
+const DATA = {
+  social: {
+    'zone-pilot': { title:'Zone pilote (quartier central)', type:'Favorisé · Fort taux VTC/taxis · Bien instrumenté', badge:'faible', badgeLabel:'Risque FAIBLE', kpis:[{val:'-11%',label:'Temps de trajet'},{val:'4',label:'Capteurs / km²'}], bullets:["Optimisation effective du trafic automobile","Données abondantes → modèle bien entraîné","Mobilités douces encore peu intégrées","Résultat non généralisable aux quartiers périphériques"] },
+    'zone-A': { title:'Quartier A (voisin nord)', type:'Mixte · Moins équipé · Semi-central', badge:'critique', badgeLabel:'Risque CRITIQUE', kpis:[{val:'↑',label:'Bouchons (report)'},{val:'0',label:'Capteur ajouté'}], bullets:["Effet de report direct depuis la zone pilote","Aucun capteur supplémentaire déployé","Habitants non consultés, inquiétudes croissantes","Temps de trajet aggravé sans compensation"] },
+    'zone-B': { title:'Quartier B (voisin sud)', type:'Mixte · Résidentiel · Non instrumenté', badge:'critique', badgeLabel:'Risque CRITIQUE', kpis:[{val:'↑',label:'Congestion'},{val:'↓',label:'Qualité de vie'}], bullets:["Report de trafic automobile identique au quartier A","Zones piétonnes nouvelles exposées à la surcharge","Population résidentielle impactée sans bénéfice","Risque fort de défiance citoyenne"] },
+    'zone-west': { title:'Périphérie Ouest', type:'Défavorisé · Mobilité douce majoritaire · Peu de données', badge:'eleve', badgeLabel:'Risque ÉLEVÉ', kpis:[{val:'~0',label:'Données GNSS'},{val:'↔',label:'Non modélisé'}], bullets:["Quasi-absence dans les données d'entraînement","Algorithme aveugle aux vélos, piétons, PMR","Risque d'invisibilisation durable","Population fragile exposée aux pics de pollution"] },
+    'zone-east': { title:'Périphérie Est', type:'Défavorisé · Peu équipé · Transports saturés', badge:'eleve', badgeLabel:'Risque ÉLEVÉ', kpis:[{val:'<1',label:'Capteur / km²'},{val:'↓',label:'Accessibilité bus'}], bullets:["Transports en commun ralentis par l'automobile","Pas de priorité bus intégrée dans le pilote","Effets de bord non mesurés","Non représenté dans les décisions algorithmiques"] }
+  },
+  env: {
+    'zone-pilot': { title:'Zone pilote — Environnemental', type:'Cloud centralisé · Flux vidéo continus · Calcul intensif', badge:'eleve', badgeLabel:'Risque ÉLEVÉ', kpis:[{val:'?',label:'CO₂ du système'},{val:'0',label:'Mesure empreinte'}], bullets:["Empreinte environnementale non mesurée lors du pilote","Architecture 100% cloud très énergivore","Flux vidéo massifs sans filtrage local","Effet positif potentiel (moins d'embouteillages) non quantifié"] },
+    'zone-A': { title:'Quartier A — Environnemental', type:'Report de trafic → pic pollution locale', badge:'critique', badgeLabel:'Risque CRITIQUE', kpis:[{val:'↑',label:'Pollution locale'},{val:'+',label:'Émissions CO₂'}], bullets:["Bouchons aggravés = hausse des émissions locales","Zones sensibles (écoles, résidences) potentiellement impactées","Effet inverse à l'objectif de réduction polluante"] },
+    'zone-B': { title:'Quartier B — Environnemental', type:'Même profil que quartier A', badge:'critique', badgeLabel:'Risque CRITIQUE', kpis:[{val:'↑',label:'Pics pollution'},{val:'0',label:'Compensation'}], bullets:["Report de congestion = pic d'émissions non anticipé","Aucune mesure compensatoire prévue","Exposition accrue des résidents aux particules fines"] },
+    'zone-west': { title:'Périphérie Ouest — Environnemental', type:'Zone peu équipée · Pollution structurelle', badge:'modere', badgeLabel:'Risque MODÉRÉ', kpis:[{val:'—',label:'Impact direct'},{val:'↑',label:'Mobilité douce'}], bullets:["Pas d'effet direct du pilote (zone non couverte)","Population déjà exposée à pollution chronique","Réseau cyclable potentiellement bénéfique si intégré"] },
+    'zone-east': { title:'Périphérie Est — Environnemental', type:'Capteurs rares · Données limitées', badge:'modere', badgeLabel:'Risque MODÉRÉ', kpis:[{val:'—',label:'Impact direct'},{val:'350',label:'Capteurs métropole'}], bullets:["Peu de capteurs = effets indirects non mesurés","Idle time élevé des bus (pas de couloir prioritaire)","Potentiel de réduction si transports mieux intégrés"] }
+  },
+  tech: {
+    'zone-pilot': { title:'Zone pilote — Technique & IA', type:'Données riches · Modèle entraîné · Supervision partielle', badge:'modere', badgeLabel:'Risque MODÉRÉ', kpis:[{val:'4',label:'Capteurs / km²'},{val:'Partielle',label:'Supervision humaine'}], bullets:["Données riches mais biaisées vers l'automobile","Drift algorithmique non documenté","Tableau de bord opérateur existant, procédures d'urgence floues","Base solide pour piloter un edge computing"] },
+    'zone-A': { title:'Quartier A — Technique & IA', type:'Non instrumenté · Décisions sans données locales', badge:'critique', badgeLabel:'Risque CRITIQUE', kpis:[{val:'0',label:'Capteur ajouté'},{val:'100%',label:'Décisions externes'}], bullets:["Toutes les décisions prises sans données locales","Biais algorithmique : zone invisible = intérêts non représentés","Point de défaillance unique si réseau cloud coupé"] },
+    'zone-B': { title:'Quartier B — Technique & IA', type:'Même profil que quartier A', badge:'critique', badgeLabel:'Risque CRITIQUE', kpis:[{val:'0',label:'Donnée locale'},{val:'↓',label:'Fiabilité IA'}], bullets:["Modèle entraîné sans représentation de cette zone","Risque d'injustice algorithmique structurelle","Qualité des données capteurs non testée en conditions réelles"] },
+    'zone-west': { title:'Périphérie Ouest — Technique & IA', type:'Mobilités douces · Sous-représentation totale', badge:'eleve', badgeLabel:'Risque ÉLEVÉ', kpis:[{val:'<1%',label:'Part données vélo'},{val:'0',label:'Modèle piéton'}], bullets:["Mobilités douces absentes des données d'entraînement","Algorithme structurellement pro-voiture","Aucun capteur vélo / piéton / PMR intégré","Discrimination algorithmique reproductible à l'échelle"] },
+    'zone-east': { title:'Périphérie Est — Technique & IA', type:'Capteurs rares · Données bruitées', badge:'eleve', badgeLabel:'Risque ÉLEVÉ', kpis:[{val:'Faible',label:'Densité capteurs'},{val:'Élevé',label:'Risque de bruit'}], bullets:["Capteurs incomplets → données manquantes ou erronées","Risque de décisions basées sur données dégradées","Pas de réentraînement prévu → drift silencieux","Edge computing nécessaire pour compenser"] }
+  }
+};
+
+let currentDim = 'social', selectedZone = null;
+
+const colorMap = {
+  social: { 'zone-pilot':'#375623','zone-A':'#C00000','zone-B':'#C00000','zone-west':'#E36C09','zone-east':'#E36C09' },
+  env:    { 'zone-pilot':'#E36C09','zone-A':'#C00000','zone-B':'#C00000','zone-west':'#FFC000','zone-east':'#FFC000' },
+  tech:   { 'zone-pilot':'#FFC000','zone-A':'#C00000','zone-B':'#C00000','zone-west':'#E36C09','zone-east':'#E36C09' }
+};
+const mapTitles = { social:'Équité territoriale & mobilité', env:'Empreinte environnementale par zone', tech:'Biais algorithmique & couverture capteurs' };
+
+function updateMap(dim) {
+  document.getElementById('map-title').textContent = mapTitles[dim];
+  Object.entries(colorMap[dim]).forEach(([id, color]) => {
+    const el = document.getElementById(id);
+    if (el) el.setAttribute('fill', color);
+  });
+}
+
+function showDetail(zoneId) {
+  const d = DATA[currentDim][zoneId]; if (!d) return;
+  const kpiHtml = d.kpis.map(k=>`<div class="kpi"><div class="kpi-val">${k.val}</div><div class="kpi-label">${k.label}</div></div>`).join('');
+  const bullets = d.bullets.map(b=>`<li>${b}</li>`).join('');
+  document.getElementById('detail-card').innerHTML = `
+    <div class="detail-title">${d.title}</div>
+    <div class="detail-type">${d.type}</div>
+    <span class="badge ${d.badge}">${d.badgeLabel}</span>
+    <div class="kpis">${kpiHtml}</div>
+    <ul class="detail-bullets">${bullets}</ul>`;
+}
+
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    currentDim = tab.dataset.dim;
+    updateMap(currentDim);
+    if (selectedZone) showDetail(selectedZone);
+    else document.getElementById('detail-card').innerHTML = '<div class="placeholder">← Cliquez sur une zone<br>pour afficher son analyse</div>';
+  });
+});
+
+document.querySelectorAll('.zone').forEach(zone => {
+  zone.addEventListener('click', () => {
+    document.querySelectorAll('.zone').forEach(z => z.classList.remove('selected'));
+    zone.classList.add('selected');
+    selectedZone = zone.id;
+    showDetail(selectedZone);
+  });
+});
+
+updateMap('social');
+</script>
+</body>
+</html>
